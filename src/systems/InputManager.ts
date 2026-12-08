@@ -31,6 +31,7 @@ export interface ScriptedInput {
   jumpHeld: boolean;
   jumpPressed: boolean;
   dashPressed?: boolean;
+  phasePressed?: boolean;
 }
 
 class InputManager {
@@ -43,6 +44,7 @@ class InputManager {
   private scripted: ScriptedInput | null = null;
   private scriptedJumpQueued = false;
   private scriptedDashQueued = false;
+  private scriptedPhaseQueued = false;
   private gameplayActive = false;
 
   constructor() {
@@ -134,6 +136,11 @@ class InputManager {
 
   /** Returns true exactly once per phase-shift press (X / E). */
   consumePhase(): boolean {
+    if (this.scripted) {
+      if (!this.scriptedPhaseQueued) return false;
+      this.scriptedPhaseQueued = false;
+      return true;
+    }
     if (!this.phaseQueued) return false;
     this.phaseQueued = false;
     return true;
@@ -161,10 +168,12 @@ class InputManager {
   setScriptedInput(state: ScriptedInput | null): void {
     if (state?.jumpPressed) this.scriptedJumpQueued = true;
     if (state?.dashPressed) this.scriptedDashQueued = true;
+    if (state?.phasePressed) this.scriptedPhaseQueued = true;
     this.scripted = state;
     if (!state) {
       this.scriptedJumpQueued = false;
       this.scriptedDashQueued = false;
+      this.scriptedPhaseQueued = false;
     }
   }
 
@@ -177,6 +186,7 @@ class InputManager {
     this.scripted = null;
     this.scriptedJumpQueued = false;
     this.scriptedDashQueued = false;
+    this.scriptedPhaseQueued = false;
     this.touch.left = this.touch.right = this.touch.jump = this.touch.dash = false;
   }
 

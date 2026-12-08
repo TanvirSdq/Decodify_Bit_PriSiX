@@ -81,41 +81,45 @@ export class LevelSelectScene extends Phaser.Scene {
     const totalShards = all.reduce((sum, l) => sum + (save.bestFor(l.id)?.shards ?? 0), 0);
     this.summaryText = `Cleared ${clearedCount}/${all.length}  ·  ◆ ${totalShards} Shards  ·  Click or press ENTER for Stage Settings`;
 
-    addAppearanceToggle(this, 88, 28, () => this.scene.restart({ selected: this.selected }));
+    this.add
+      .rectangle(GAME.WIDTH / 2, 34, 930, 56, palette.panel, 0.88)
+      .setStrokeStyle(1, 0x38bdf8, 0.28);
+
+    addAppearanceToggle(this, 88, 34, () => this.scene.restart({ selected: this.selected }));
 
     this.add
-      .text(GAME.WIDTH / 2, 24, 'DECODIFY  ·  SELECT SIGNAL SECTOR', {
+      .text(GAME.WIDTH / 2, 22, 'DECODIFY  ·  SELECT SIGNAL SECTOR', {
         fontFamily: GAME.FONT,
-        fontSize: '26px',
+        fontSize: '25px',
         fontStyle: 'bold',
-        color: '#ffffff',
-        stroke: '#08111e',
-        strokeThickness: 7,
+        color: palette.text,
+        stroke: save.appearance === 'light' ? '#ffffff' : '#08111e',
+        strokeThickness: 4,
       })
       .setOrigin(0.5);
 
     this.feedbackText = this.add
-      .text(GAME.WIDTH / 2, 52, this.summaryText, {
+      .text(GAME.WIDTH / 2, 49, this.summaryText, {
         fontFamily: GAME.MONO,
         fontSize: '11px',
-        color: '#cbd5e1',
+        color: palette.muted,
       })
       .setOrigin(0.5);
 
     this.add
-      .rectangle(GAME.WIDTH - 148, 28, 112, 28, palette.card, 0.92)
+      .rectangle(GAME.WIDTH - 148, 34, 112, 28, palette.card, 0.95)
       .setStrokeStyle(1, 0xffd166, 0.45);
-    this.add.image(GAME.WIDTH - 190, 28, TEX.coin).setScale(0.72);
+    this.add.image(GAME.WIDTH - 190, 34, TEX.coin).setScale(0.72);
     this.walletText = this.add
-      .text(GAME.WIDTH - 175, 28, `${save.wallet}`, {
+      .text(GAME.WIDTH - 175, 34, `${save.wallet}`, {
         fontFamily: GAME.MONO,
         fontSize: '12px',
-        color: '#ffe9a8',
+        color: save.appearance === 'light' ? '#b45309' : '#ffe9a8',
       })
       .setOrigin(0, 0.5);
 
     const soundPill = this.add
-      .text(GAME.WIDTH - 18, 28, audio.isMuted ? 'SFX: MUTE' : 'SFX: ON', {
+      .text(GAME.WIDTH - 18, 34, audio.isMuted ? 'SFX: MUTE' : 'SFX: ON', {
         fontFamily: GAME.MONO,
         fontSize: '11px',
         color: audio.isMuted ? '#fca5a5' : '#7ef2d0',
@@ -139,7 +143,10 @@ export class LevelSelectScene extends Phaser.Scene {
         .text(GAME.WIDTH / 2, labelY, `WORLD ${world.id}  —  ${world.name.toUpperCase()}`, {
           fontFamily: GAME.MONO,
           fontSize: '12px',
+          fontStyle: 'bold',
           color: WORLD_ACCENT_HEX[worldIndex % WORLD_ACCENT_HEX.length],
+          stroke: '#08111e',
+          strokeThickness: 4,
         })
         .setOrigin(0.5);
 
@@ -671,7 +678,7 @@ export class LevelSelectScene extends Phaser.Scene {
     this.feedbackText.setText(text).setColor(color);
     this.feedbackTimer = this.time.delayedCall(2200, () => {
       if (this.feedbackText.active) {
-        this.feedbackText.setText(this.summaryText).setColor('#cbd5e1');
+        this.feedbackText.setText(this.summaryText).setColor(uiPalette(save.appearance).muted);
       }
     });
   }

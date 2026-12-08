@@ -16,6 +16,7 @@ import type { Npc } from '@/entities/Npc';
 import type { PhaseBlock } from '@/entities/PhaseBlock';
 import type { PhaseHazard } from '@/entities/PhaseHazard';
 import type { Player } from '@/entities/Player';
+import { ResonanceShard } from '@/entities/ResonanceShard';
 import type { Spring } from '@/entities/Spring';
 import { getLevel, nextLevel } from '@/levels/worlds';
 import { audio } from '@/systems/AudioManager';
@@ -269,6 +270,10 @@ export class GameScene extends Phaser.Scene {
   /* ------------------------------------------------------------- setup */
 
   private setupCamera(): void {
+    this.physics.world.setBounds(0, -200, this.level.widthPx, this.level.heightPx + 400);
+    this.physics.world.setBoundsCollision(true, true, false, false);
+    this.player.body.setCollideWorldBounds(true);
+
     const cam = this.cameras.main;
     cam.setBounds(0, 0, this.level.widthPx, Math.max(this.level.heightPx, GAME.HEIGHT));
     cam.startFollow(this.player, true, 0.14, 0.14);
@@ -402,15 +407,16 @@ export class GameScene extends Phaser.Scene {
   /* ------------------------------------------------------- interaction */
 
   private handleCoin(coin: Coin): void {
-    if (gameState.hasCollectedCoin(coin.id)) {
+    const isEchoShard = coin instanceof ResonanceShard;
+    if (!isEchoShard && gameState.hasCollectedCoin(coin.id)) {
       coin.destroy();
       return;
     }
     if (!coin.collect()) return;
-    gameState.markCoinCollected(coin.id);
+    if (!isEchoShard) gameState.markCoinCollected(coin.id);
     gameState.addCoin();
     audio.coin();
-    this.burst(coin.x, coin.y, 0xffd166, 6);
+    this.burst(coin.x, coin.y, isEchoShard ? 0x69ead6 : 0xffd166, 6);
   }
 
   private handleShard(shard: DataShard): void {

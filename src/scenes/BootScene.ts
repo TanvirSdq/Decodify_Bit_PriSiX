@@ -30,6 +30,20 @@ export class PreloadScene extends Phaser.Scene {
   }
 
   preload(): void {
+    const cx = GAME.WIDTH / 2;
+    const cy = GAME.HEIGHT / 2;
+    this.add
+      .text(cx, cy - 26, 'DECODING SIGNAL ARCHIVE...', {
+        fontFamily: GAME.MONO,
+        fontSize: '13px',
+        color: '#7dd3fc',
+      })
+      .setOrigin(0.5);
+    this.add.rectangle(cx, cy + 6, 320, 10, 0x162438).setStrokeStyle(1, 0x38bdf8, 0.5);
+    const bar = this.add.rectangle(cx - 158, cy + 6, 0, 6, 0x7ef2d0).setOrigin(0, 0.5);
+    this.load.on('progress', (p: number) => {
+      bar.width = 316 * p;
+    });
     this.load.on('loaderror', (file: { key?: string; src?: string }) => {
       console.warn('[Preload] Failed to load asset:', file?.key, file?.src);
     });
@@ -164,6 +178,8 @@ export class TitleScene extends Phaser.Scene {
       ease: 'Sine.easeInOut',
     });
     const hero = this.add.sprite(centerX, 298, PLAYER_SPEC.texture, 0).setScale(3);
+    const skinTint = save.skinTint();
+    if (skinTint !== undefined) hero.setTint(skinTint);
     hero.play('player-run');
     this.tweens.add({
       targets: hero,

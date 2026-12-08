@@ -2,26 +2,32 @@ import Phaser from 'phaser';
 import type { LevelManager } from '@/systems/LevelManager';
 import { input } from '@/systems/InputManager';
 import type { Player } from '@/entities/Player';
+import type { PhaseHazard } from '@/entities/PhaseHazard';
+import type { Phase } from '@/types';
 
 interface AutoplayScene {
   level: LevelManager;
+  activePhase: Phase;
   groups: {
     enemies: Phaser.Physics.Arcade.Group;
     hazards: Phaser.Physics.Arcade.StaticGroup;
+    phaseHazards: Phaser.Physics.Arcade.StaticGroup;
   };
 }
 
-/** Offline safety route: jump gaps, nearby hazards, and walls while heading for the exit. */
+/** Offline safety route: jump gaps, nearby hazards, phase lasers, and walls while heading for the exit. */
 export class ScriptedAutoplay {
   enabled = false;
   private jumpReadyAt = 0;
   private jumpHoldUntil = 0;
+  private phaseReadyAt = 0;
   private gapDashPending = false;
 
   setEnabled(enabled: boolean): void {
     this.enabled = enabled;
     this.jumpReadyAt = 0;
     this.jumpHoldUntil = 0;
+    this.phaseReadyAt = 0;
     this.gapDashPending = false;
     input.setScriptedInput(null);
   }
@@ -67,12 +73,26 @@ export class ScriptedAutoplay {
     const dashPressed = this.gapDashPending && !onGround && player.body.velocity.y < -45;
     if (dashPressed) this.gapDashPending = false;
 
+    const laserAhead =
+      direction !== 0 &&
+      time >= this.phaseReadyAt &&
+      (scene.groups.phaseHazards.getChildren() as PhaseHazard[]).some(
+        (laser) =>
+          laser.active &&
+          laser.isLethal(scene.activePhase) &&
+          direction * (laser.x - player.x) > 0 &&
+          Math.abs(laser.x - player.x) < 96 &&
+          Math.abs(laser.y - player.y) < 76,
+      );
+    if (laserAhead) this.phaseReadyAt = time + 400;
+
     input.setScriptedInput({
       left: direction < 0,
       right: direction > 0,
       jumpHeld: (jumpNeeded && (onGround || player.body.velocity.y < -45)) || time < this.jumpHoldUntil,
       jumpPressed,
       dashPressed,
+      phasePressed: laserAhead,
     });
   }
 

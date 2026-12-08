@@ -16,6 +16,8 @@ export class ShopScene extends Phaser.Scene {
   private walletText!: Phaser.GameObjects.Text;
   private statusText!: Phaser.GameObjects.Text;
   private refreshButtons: Button[] = [];
+  private cardBorders: Phaser.GameObjects.Rectangle[] = [];
+  private selected = 0;
   private unsubscribe?: () => void;
 
   constructor() {
@@ -24,6 +26,11 @@ export class ShopScene extends Phaser.Scene {
 
   create(): void {
     this.refreshButtons = [];
+    this.cardBorders = [];
+    this.selected = Math.max(
+      0,
+      SKINS.findIndex((s) => s.id === save.equippedSkin),
+    );
     createBackground(this, resolveTheme('crystal', save.appearance), GAME.WIDTH);
     const palette = uiPalette(save.appearance);
     this.add.rectangle(GAME.WIDTH / 2, GAME.HEIGHT / 2, 868, 468, palette.panel, 0.94)
@@ -56,10 +63,10 @@ export class ShopScene extends Phaser.Scene {
     const startX = (GAME.WIDTH - (SKINS.length * cardWidth + (SKINS.length - 1) * gap)) / 2;
     SKINS.forEach((skin, index) => {
       const x = startX + cardWidth / 2 + index * (cardWidth + gap);
-      const owned = save.ownedSkins.includes(skin.id);
       const equipped = save.equippedSkin === skin.id;
-      this.add.rectangle(x, 282, cardWidth, 228, palette.card, 0.98)
+      const border = this.add.rectangle(x, 282, cardWidth, 228, palette.card, 0.98)
         .setStrokeStyle(equipped ? 3 : 1, equipped ? 0x8fffea : 0x8fa8c5, equipped ? 0.9 : 0.35);
+      this.cardBorders[index] = border;
 
       const preview = this.add.sprite(x, 196, PLAYER_SPEC.texture, 0).setScale(2.3);
       if (skin.tint !== undefined) preview.setTint(skin.tint);
@@ -120,9 +127,30 @@ export class ShopScene extends Phaser.Scene {
       this.unsubscribe = undefined;
     });
 
+    this.input.keyboard?.on('keydown-LEFT', () => {
+      audio.menuTick();
+      this.selectCard(this.selected - 1);
+    });
+    this.input.keyboard?.on('keydown-RIGHT', () => {
+      audio.menuTick();
+      this.selectCard(this.selected + 1);
+    });
+    this.input.keyboard?.on('keydown-ENTER', () => {
+      const skin = SKINS[this.selected];
+      if (skin) this.activateSkin(skin.id);
+    });
+    this.input.keyboard?.on('keydown-SPACE', () => {
+      const skin = SKINS[this.selected];
+      if (skin) this.activateSkin(skin.id);
+    });
     this.input.keyboard?.on('keydown-ESC', () => this.close());
     this.input.keyboard?.on('keydown-Q', () => this.close());
     sharpenText(this);
+  }
+
+  private selectCard(index: number): void {
+    this.selected = (index + SKINS.length) % SKINS.length;
+    this.refreshSkinButtons();
   }
 
   private buttonLabel(skinId: string): string {
@@ -153,8 +181,15 @@ export class ShopScene extends Phaser.Scene {
 
   private refreshSkinButtons(): void {
     for (const [index, skin] of SKINS.entries()) {
+      const equipped = save.equippedSkin === skin.id;
+      const focused = index === this.selected;
       this.refreshButtons[index]?.setLabel(this.buttonLabel(skin.id));
-      this.refreshButtons[index]?.setSelected(save.equippedSkin === skin.id);
+      this.refreshButtons[index]?.setSelected(focused || equipped);
+      this.cardBorders[index]?.setStrokeStyle(
+        equipped ? 3 : focused ? 2 : 1,
+        equipped ? 0x8fffea : focused ? 0xffd166 : 0x8fa8c5,
+        equipped || focused ? 0.95 : 0.35,
+      );
     }
   }
 
