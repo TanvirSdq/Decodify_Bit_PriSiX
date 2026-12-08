@@ -13,12 +13,14 @@ export abstract class Enemy extends Phaser.Physics.Arcade.Sprite {
   declare body: Phaser.Physics.Arcade.Body;
 
   alive = true;
+  readonly id: string;
   points = 100;
   /** How fast the enemy patrols, px/s. */
   speed = 60;
 
-  constructor(scene: Phaser.Scene, x: number, y: number, texture: string, frame = 0) {
+  constructor(scene: Phaser.Scene, x: number, y: number, texture: string, frame = 0, id = '') {
     super(scene, x, y, texture, frame);
+    this.id = id;
     scene.add.existing(this);
     scene.physics.add.existing(this);
     this.setDepth(DEPTH.enemies);

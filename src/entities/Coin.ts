@@ -11,11 +11,19 @@ import type { GameScene } from '@/scenes/GameScene';
  */
 export class Coin extends Phaser.Physics.Arcade.Image {
   declare body: Phaser.Physics.Arcade.Body;
+  readonly id: string;
 
   collected = false;
 
-  constructor(scene: GameScene, x: number, y: number, texture: string = TEX.coin) {
+  constructor(
+    scene: GameScene,
+    x: number,
+    y: number,
+    texture: string = TEX.coin,
+    id = `coin:${x}:${y}`,
+  ) {
     super(scene, x, y, texture);
+    this.id = id;
     scene.add.existing(this);
     scene.physics.add.existing(this);
 

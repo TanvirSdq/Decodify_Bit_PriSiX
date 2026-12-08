@@ -40,7 +40,7 @@ export class TuningPanel {
       fontSize: '12px',
       color: '#dbe7ff',
       lineSpacing: 4,
-    });
+    }).setResolution(2);
 
     this.container = scene.add
       .container(x, y, [bg, this.text])

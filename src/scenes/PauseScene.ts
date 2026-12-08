@@ -3,6 +3,7 @@ import { DEPTH, GAME, SCENES } from '@/config/game';
 import { Button } from '@/ui/Button';
 import { audio } from '@/systems/AudioManager';
 import { input } from '@/systems/InputManager';
+import { sharpenText } from '@/ui/sharpenText';
 
 /**
  * Pause overlay with a 2-column layout: keyboard-navigable action menu on the
@@ -199,6 +200,7 @@ export class PauseScene extends Phaser.Scene {
     this.input.keyboard?.on('keydown-R', () => this.restart());
     this.input.keyboard?.on('keydown-Q', () => this.quit());
     this.input.keyboard?.on('keydown-M', () => soundAction());
+    sharpenText(this);
   }
 
   private select(index: number): void {

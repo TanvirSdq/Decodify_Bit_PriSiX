@@ -6,6 +6,7 @@ import { gameState } from '@/systems/GameState';
 import { save } from '@/systems/SaveManager';
 import { audio } from '@/systems/AudioManager';
 import { Button } from '@/ui/Button';
+import { sharpenText } from '@/ui/sharpenText';
 import type { RunResult } from '@/types';
 
 function formatTime(ms: number): string {
@@ -207,6 +208,7 @@ export class ResultScene extends Phaser.Scene {
     this.input.keyboard?.on('keydown-SPACE', () => this.actions[this.selected]?.());
     this.input.keyboard?.on('keydown-ESC', () => this.toSelect());
     this.input.keyboard?.on('keydown-R', () => this.retry());
+    sharpenText(this);
   }
 
   private select(index: number): void {
@@ -217,12 +219,12 @@ export class ResultScene extends Phaser.Scene {
   }
 
   private startNext(levelId: string): void {
-    gameState.startLevel(levelId);
+    gameState.startLevel(levelId, save.stageSettingsFor(levelId));
     this.scene.start(SCENES.GAME, { levelId });
   }
 
   private retry(): void {
-    gameState.startRun(this.result.levelId);
+    gameState.startRun(this.result.levelId, gameState.difficulty, gameState.nightfall);
     this.scene.start(SCENES.GAME, { levelId: this.result.levelId });
   }
 

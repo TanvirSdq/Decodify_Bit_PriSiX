@@ -25,6 +25,14 @@ const CAPTURED = new Set([
   ...MUTE_KEYS,
 ]);
 
+export interface ScriptedInput {
+  left: boolean;
+  right: boolean;
+  jumpHeld: boolean;
+  jumpPressed: boolean;
+  dashPressed?: boolean;
+}
+
 class InputManager {
   private held = new Set<string>();
   private jumpQueued = false;
@@ -32,6 +40,9 @@ class InputManager {
   private phaseQueued = false;
   private muteQueued = false;
   private touch = { left: false, right: false, jump: false, dash: false };
+  private scripted: ScriptedInput | null = null;
+  private scriptedJumpQueued = false;
+  private scriptedDashQueued = false;
   private gameplayActive = false;
 
   constructor() {
@@ -72,11 +83,15 @@ class InputManager {
   };
 
   get left(): boolean {
-    return this.touch.left || LEFT_KEYS.some((k) => this.held.has(k));
+    return this.scripted
+      ? this.scripted.left
+      : this.touch.left || LEFT_KEYS.some((k) => this.held.has(k));
   }
 
   get right(): boolean {
-    return this.touch.right || RIGHT_KEYS.some((k) => this.held.has(k));
+    return this.scripted
+      ? this.scripted.right
+      : this.touch.right || RIGHT_KEYS.some((k) => this.held.has(k));
   }
 
   get down(): boolean {
@@ -85,11 +100,21 @@ class InputManager {
 
   /** True while a jump button is held — used for variable jump height. */
   get jumpHeld(): boolean {
-    return this.touch.jump || JUMP_KEYS.some((k) => this.held.has(k));
+    return this.scripted
+      ? this.scripted.jumpHeld
+      : this.touch.jump || JUMP_KEYS.some((k) => this.held.has(k));
   }
 
-  /** Returns true exactly once per jump press. */
+  /**
+   * Returns true exactly once per jump press. The player calls this every
+   * frame; the result feeds the jump buffer.
+   */
   consumeJump(): boolean {
+    if (this.scripted) {
+      if (!this.scriptedJumpQueued) return false;
+      this.scriptedJumpQueued = false;
+      return true;
+    }
     if (!this.jumpQueued) return false;
     this.jumpQueued = false;
     return true;
@@ -97,6 +122,11 @@ class InputManager {
 
   /** Returns true exactly once per dash press (Shift / C). */
   consumeDash(): boolean {
+    if (this.scripted) {
+      if (!this.scriptedDashQueued) return false;
+      this.scriptedDashQueued = false;
+      return true;
+    }
     if (!this.dashQueued) return false;
     this.dashQueued = false;
     return true;
@@ -127,12 +157,26 @@ class InputManager {
     if (action === 'dash' && down) this.dashQueued = true;
   }
 
+  /** Replaces manual movement with a scripted route while autoplay is active. */
+  setScriptedInput(state: ScriptedInput | null): void {
+    if (state?.jumpPressed) this.scriptedJumpQueued = true;
+    if (state?.dashPressed) this.scriptedDashQueued = true;
+    this.scripted = state;
+    if (!state) {
+      this.scriptedJumpQueued = false;
+      this.scriptedDashQueued = false;
+    }
+  }
+
   /** Drop transient state between levels so a held key does not leak. */
   clearTransient(): void {
     this.jumpQueued = false;
     this.dashQueued = false;
     this.phaseQueued = false;
     this.muteQueued = false;
+    this.scripted = null;
+    this.scriptedJumpQueued = false;
+    this.scriptedDashQueued = false;
     this.touch.left = this.touch.right = this.touch.jump = this.touch.dash = false;
   }
 

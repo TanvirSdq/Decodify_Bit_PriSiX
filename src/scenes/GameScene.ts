@@ -23,8 +23,10 @@ import { gameState } from '@/systems/GameState';
 import { input } from '@/systems/InputManager';
 import { LevelManager } from '@/systems/LevelManager';
 import { save } from '@/systems/SaveManager';
+import { ScriptedAutoplay } from '@/systems/ScriptedAutoplay';
 import { TuningPanel } from '@/ui/TuningPanel';
-import type { LevelDef, Phase, RunResult } from '@/types';
+import { sharpenText } from '@/ui/sharpenText';
+import type { Appearance, LevelDef, Phase, RunResult } from '@/types';
 
 export interface WorldGroups {
   coins: Phaser.Physics.Arcade.Group;
@@ -68,6 +70,15 @@ export class GameScene extends Phaser.Scene {
   private checkpointPos: { x: number; y: number } | null = null;
   private collectedShardIds = new Set<string>();
   private tuning?: TuningPanel;
+  private darkness?: Phaser.GameObjects.Rectangle;
+  private darknessMaskGraphics?: Phaser.GameObjects.Graphics;
+  private darknessMask?: Phaser.Display.Masks.GeometryMask;
+  private nightfallUntil = 0;
+  private nextNightfallAt = 0;
+  private nextLightningAt = 0;
+  private backgroundObjects: Phaser.GameObjects.GameObject[] = [];
+  private autoplay = new ScriptedAutoplay();
+  private appearanceUnsubscribe?: () => void;
   private platformPrev = new Map<MovingPlatform, { x: number; y: number }>();
 
   constructor() {
@@ -111,8 +122,19 @@ export class GameScene extends Phaser.Scene {
 
     this.physics.world.gravity.y = TUNING.gravity;
 
-    const theme = resolveTheme(def.theme);
-    createBackground(this, theme, (def.map[0]?.length ?? 0) * GAME.TILE_SIZE, def.theme);
+    const theme = resolveTheme(def.theme, save.appearance);
+    this.destroyBackground();
+    this.backgroundObjects = createBackground(
+      this,
+      theme,
+      (def.map[0]?.length ?? 0) * GAME.TILE_SIZE,
+      def.theme,
+    );
+    this.autoplay.setEnabled(gameState.autoplayEnabled);
+    this.appearanceUnsubscribe?.();
+    this.appearanceUnsubscribe = bus.on('appearance:changed', ({ appearance }) =>
+      this.refreshBackground(appearance),
+    );
 
     this.groups = {
       coins: this.physics.add.group({ allowGravity: false }),
@@ -137,6 +159,7 @@ export class GameScene extends Phaser.Scene {
 
     this.setupCamera();
     this.setupCollisions();
+    this.setupChallengeEffects();
 
     this.scene.launch(SCENES.HUD, { levelId: def.id });
     this.scene.bringToTop(SCENES.HUD);
@@ -156,6 +179,7 @@ export class GameScene extends Phaser.Scene {
     audio.startBgm();
     this.bindKeys();
     this.startAiEnhancements();
+    sharpenText(this);
 
     this.events.once('shutdown', () => {
       this.events.off('resume');
@@ -164,6 +188,17 @@ export class GameScene extends Phaser.Scene {
       this.scene.stop(SCENES.HUD);
       this.tuning?.destroy();
       this.tuning = undefined;
+      this.darkness?.clearMask();
+      this.darkness?.destroy();
+      this.darknessMask?.destroy();
+      this.darknessMaskGraphics?.destroy();
+      this.darkness = undefined;
+      this.darknessMask = undefined;
+      this.darknessMaskGraphics = undefined;
+      this.destroyBackground();
+      this.appearanceUnsubscribe?.();
+      this.appearanceUnsubscribe = undefined;
+      this.autoplay.setEnabled(false);
     });
   }
 
@@ -188,14 +223,47 @@ export class GameScene extends Phaser.Scene {
 
     if (time < this.hitstopUntil) return;
 
+    this.autoplay.update(this, this.player, time);
+
     if (input.consumePhase() && time >= this.phaseCooldownUntil) {
       this.tryPhaseShift(time);
     }
 
     this.player.update(time, delta);
     this.carryRiders();
+    this.updateChallengeEffects(time);
 
     if (this.player.y > this.level.heightPx + 120) this.killPlayer(true);
+  }
+
+  setAutoplay(enabled: boolean): boolean {
+    gameState.autoplayEnabled = enabled;
+    this.autoplay.setEnabled(enabled);
+    if (enabled) bus.emit('toast', { text: 'ASTER AI AUTOPLAY · safe-exit route is running offline.' });
+    return this.autoplay.enabled;
+  }
+
+  toggleAutoplay(): boolean {
+    return this.setAutoplay(!this.autoplay.enabled);
+  }
+
+  private refreshBackground(appearance: Appearance): void {
+    if (!this.levelDef) return;
+    this.destroyBackground();
+    this.backgroundObjects = createBackground(
+      this,
+      resolveTheme(this.levelDef.theme, appearance),
+      (this.levelDef.map[0]?.length ?? 0) * GAME.TILE_SIZE,
+      this.levelDef.theme,
+    );
+  }
+
+  private destroyBackground(): void {
+    for (const object of this.backgroundObjects) {
+      this.tweens.killTweensOf(object);
+      object.destroy();
+    }
+    this.backgroundObjects = [];
   }
 
   /* ------------------------------------------------------------- setup */
@@ -334,7 +402,12 @@ export class GameScene extends Phaser.Scene {
   /* ------------------------------------------------------- interaction */
 
   private handleCoin(coin: Coin): void {
+    if (gameState.hasCollectedCoin(coin.id)) {
+      coin.destroy();
+      return;
+    }
     if (!coin.collect()) return;
+    gameState.markCoinCollected(coin.id);
     gameState.addCoin();
     audio.coin();
     this.burst(coin.x, coin.y, 0xffd166, 6);
@@ -366,6 +439,11 @@ export class GameScene extends Phaser.Scene {
     const stomping = player.body.velocity.y > 40 && player.body.bottom <= enemy.body.top + 18;
 
     if (stomping) {
+      if (enemy.id && !gameState.markEnemyDefeated(enemy.id)) {
+        enemy.destroy();
+        player.bounce();
+        return;
+      }
       enemy.kill();
       player.bounce();
       gameState.addScore(enemy.points);
@@ -393,6 +471,106 @@ export class GameScene extends Phaser.Scene {
 
   private triggerHitstop(durationMs: number): void {
     this.hitstopUntil = Math.max(this.hitstopUntil, this.time.now + durationMs);
+  }
+
+  private setupChallengeEffects(): void {
+    this.darkness?.destroy();
+    this.darknessMask?.destroy();
+    this.darknessMaskGraphics?.destroy();
+    this.darkness = undefined;
+    this.darknessMask = undefined;
+    this.darknessMaskGraphics = undefined;
+    this.nightfallUntil = 0;
+    this.nextNightfallAt = this.time.now + 10_000;
+    this.nextLightningAt = this.time.now + Phaser.Math.Between(18_000, 22_000);
+
+    if (gameState.nightfall) {
+      this.darknessMaskGraphics = this.make.graphics({ x: 0, y: 0 });
+      this.darknessMaskGraphics.setScrollFactor(0);
+      const mask = this.darknessMaskGraphics.createGeometryMask();
+      mask.setInvertAlpha(true);
+      this.darknessMask = mask;
+      this.darkness = this.add
+        .rectangle(0, 0, GAME.WIDTH, GAME.HEIGHT, 0x050b18, 0.96)
+        .setOrigin(0)
+        .setScrollFactor(0)
+        .setDepth(DEPTH.hud - 2)
+        .setVisible(false)
+        .setMask(mask);
+    }
+  }
+
+  private updateChallengeEffects(time: number): void {
+    if (gameState.nightfall && this.darkness && this.darknessMaskGraphics) {
+      if (time >= this.nextNightfallAt) {
+        this.nightfallUntil = time + 2500;
+        this.nextNightfallAt = time + 10_000;
+        bus.emit('toast', { text: 'NIGHTFALL · stay within the light around you.' });
+      }
+      const active = time < this.nightfallUntil;
+      this.darkness.setVisible(active);
+      if (active) {
+        const camera = this.cameras.main;
+        const screenX = Phaser.Math.Clamp(this.player.x - camera.scrollX, 0, GAME.WIDTH);
+        const screenY = Phaser.Math.Clamp(this.player.y - camera.scrollY, 0, GAME.HEIGHT);
+        this.darknessMaskGraphics.clear();
+        this.darknessMaskGraphics.fillStyle(0xffffff, 1);
+        this.darknessMaskGraphics.fillCircle(screenX, screenY, 108);
+      }
+    }
+
+    if (gameState.difficulty === 'hard' && time >= this.nextLightningAt) {
+      this.scheduleLightning(time);
+    }
+  }
+
+  private scheduleLightning(_time: number): void {
+    this.nextLightningAt = this.time.now + Phaser.Math.Between(24_000, 31_000);
+    const strikeX = Phaser.Math.Clamp(
+      this.player.x + Phaser.Math.Between(-190, 190),
+      28,
+      this.level.widthPx - 28,
+    );
+    const strikeY = Math.min(this.level.heightPx - 18, this.player.body.bottom + 20);
+    const marker = this.add
+      .ellipse(strikeX, strikeY, 38, 12, 0x6fe7ff, 0.24)
+      .setStrokeStyle(2, 0xdffaff, 0.9)
+      .setDepth(DEPTH.effects);
+    this.tweens.add({ targets: marker, alpha: 0.08, scaleX: 0.72, duration: 150, yoyo: true, repeat: 6 });
+    bus.emit('toast', { text: 'STORM CHARGE · move away from the marked strike.' });
+
+    this.time.delayedCall(1150, () => {
+      marker.destroy();
+      if (this.finished || this.dying) return;
+      this.strikeLightning(strikeX, strikeY);
+    });
+  }
+
+  private strikeLightning(strikeX: number, strikeY: number): void {
+    const camera = this.cameras.main;
+    const top = Math.max(0, camera.scrollY + 22);
+    const bottom = Math.min(this.level.heightPx, camera.scrollY + GAME.HEIGHT - 36);
+    const bolt = this.add.graphics().setDepth(DEPTH.effects + 1);
+    bolt.lineStyle(5, 0xe8fbff, 1);
+    bolt.beginPath();
+    bolt.moveTo(strikeX, top);
+    for (let step = 1; step <= 8; step += 1) {
+      const y = top + ((bottom - top) * step) / 9;
+      const x = strikeX + Phaser.Math.Between(-22, 22);
+      bolt.lineTo(x, y);
+    }
+    bolt.lineTo(strikeX, bottom);
+    bolt.strokePath();
+    bolt.lineStyle(2, 0x76dcff, 0.9);
+    bolt.strokePath();
+    this.cameras.main.flash(100, 170, 220, 255);
+    this.cameras.main.shake(100, 0.003);
+    audio.lightning();
+    this.time.delayedCall(160, () => bolt.destroy());
+
+    if (Math.abs(this.player.x - strikeX) < 32 && Math.abs(this.player.body.bottom - strikeY) < 90) {
+      this.killPlayer();
+    }
   }
 
   /* ------------------------------------------------------------- state */

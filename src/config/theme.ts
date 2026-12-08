@@ -1,4 +1,4 @@
-import type { Theme, ThemeName } from '@/types';
+import type { Appearance, Theme, ThemeName } from '@/types';
 
 /**
  * Visual themes. A level picks one with `"theme": "cipher"`.
@@ -53,7 +53,64 @@ export const THEMES: Record<ThemeName, Theme> = {
   },
 };
 
-export function resolveTheme(name?: string): Theme {
-  if (name && name in THEMES) return THEMES[name as ThemeName];
-  return THEMES.meadow;
+export interface UiPalette {
+  panel: number;
+  card: number;
+  raised: number;
+  text: string;
+  muted: string;
+  outline: number;
+  overlay: number;
+}
+
+export function uiPalette(appearance: Appearance): UiPalette {
+  return appearance === 'light'
+    ? {
+        panel: 0xeaf2f2,
+        card: 0xf5f8f5,
+        raised: 0xd9e7e5,
+        text: '#183044',
+        muted: '#536978',
+        outline: 0x527982,
+        overlay: 0x172b39,
+      }
+    : {
+        panel: 0x101b2b,
+        card: 0x152237,
+        raised: 0x203652,
+        text: '#f4f8ff',
+        muted: '#bdcde0',
+        outline: 0x9bb2ca,
+        overlay: 0x07101b,
+      };
+}
+
+function blendColor(source: number, target: number, amount: number): number {
+  const channel = (shift: number) => {
+    const from = (source >> shift) & 0xff;
+    const to = (target >> shift) & 0xff;
+    return Math.round(from + (to - from) * amount);
+  };
+  return (channel(16) << 16) | (channel(8) << 8) | channel(0);
+}
+
+export function resolveTheme(name?: string, appearance: Appearance = 'dark'): Theme {
+  const base = name && name in THEMES ? THEMES[name as ThemeName] : THEMES.meadow;
+  if (appearance === 'dark') {
+    if (name === 'cipher') return base;
+    return {
+      ...base,
+      sky: blendColor(base.sky, 0x091526, 0.78),
+      hillFar: blendColor(base.hillFar, 0x102337, 0.72),
+      hillNear: blendColor(base.hillNear, 0x173449, 0.66),
+      cloud: blendColor(base.cloud, 0x566a7d, 0.68),
+    };
+  }
+  return {
+    ...base,
+    sky: blendColor(base.sky, 0xe8f4f2, 0.72),
+    hillFar: blendColor(base.hillFar, 0xc1dfd1, 0.62),
+    hillNear: blendColor(base.hillNear, 0x8fc6a4, 0.48),
+    cloud: blendColor(base.cloud, 0xffffff, 0.38),
+  };
 }

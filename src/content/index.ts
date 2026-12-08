@@ -15,11 +15,17 @@ import type { Phase } from '@/types';
 
 /* ------------------------------------------------------------ built-ins */
 
-registerEntity('coin', (scene, spec) => new Coin(scene, spec.x, spec.y));
+registerEntity('coin', (scene, spec) => {
+  const id = typeof spec.id === 'string' ? spec.id : undefined;
+  return new Coin(scene, spec.x, spec.y, undefined, id);
+});
 
 registerEntity('pickup.echo-shard', (scene, spec) => new ResonanceShard(scene, spec.x, spec.y));
 
-registerEntity('enemy.walker', (scene, spec) => new Walker(scene, spec.x, spec.y));
+registerEntity('enemy.walker', (scene, spec) => {
+  const id = typeof spec.id === 'string' ? spec.id : '';
+  return new Walker(scene, spec.x, spec.y, id);
+});
 
 registerEntity('goal', (scene, spec) => new Goal(scene, spec.x, spec.y));
 
@@ -76,8 +82,15 @@ registerEntity('collectible.datashard', (scene, spec) => {
 });
 
 registerEntity('enemy.drone', (scene, spec) => {
-  return new SignalDrone(scene, spec.x, spec.y, {
-    rangePx: typeof spec.range === 'number' ? spec.range * 32 : undefined,
-    speed: typeof spec.speed === 'number' ? spec.speed : undefined,
-  });
+  const id = typeof spec.id === 'string' ? spec.id : '';
+  return new SignalDrone(
+    scene,
+    spec.x,
+    spec.y,
+    {
+      rangePx: typeof spec.range === 'number' ? spec.range * 32 : undefined,
+      speed: typeof spec.speed === 'number' ? spec.speed : undefined,
+    },
+    id,
+  );
 });

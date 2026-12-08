@@ -8,8 +8,8 @@ export const GAME = {
   TILE_SIZE: 32,
   /** Physics steps per second. */
   FPS: 60,
-  FONT: '"Trebuchet MS", system-ui, sans-serif',
-  MONO: 'ui-monospace, "Cascadia Mono", Menlo, monospace',
+  FONT: '"Avenir Next", Inter, "Segoe UI", system-ui, sans-serif',
+  MONO: '"SFMono-Regular", Consolas, "Liberation Mono", monospace',
 } as const;
 
 /** Draw order. Higher numbers render on top. */
@@ -39,7 +39,8 @@ export const SCENES = {
   HUD: 'Hud',
   PAUSE: 'Pause',
   RESULT: 'Result',
+  SHOP: 'Shop',
 } as const;
 
-export const SAVE_KEY = 'decodify.save.v1';
+export const SAVE_KEY = 'decodify.save.v3';
 export const TUNING_KEY = 'decodify.tuning.v1';

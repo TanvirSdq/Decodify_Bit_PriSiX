@@ -25,7 +25,18 @@ export interface SpawnSpec {
   type: string;
   x: number;
   y: number;
+  /** Stable across scene restarts so picked-up objects stay gone. */
+  id?: string;
   [key: string]: unknown;
+}
+
+export type Difficulty = 'easy' | 'medium' | 'hard';
+export type Appearance = 'light' | 'dark';
+
+export interface StageSettings {
+  difficulty: Difficulty;
+  /** Adds periodic blackout windows in medium and hard modes. */
+  nightfall: boolean;
 }
 
 /**
@@ -68,6 +79,7 @@ export interface Theme {
 /** Payloads for the global event bus. Add your own events here. */
 export interface GameEvents {
   'coins:changed': { coins: number };
+  'wallet:changed': { wallet: number };
   'lives:changed': { lives: number };
   'score:changed': { score: number };
   'shards:changed': { shards: number; total: number };
@@ -75,6 +87,7 @@ export interface GameEvents {
   'phase:blocked': Record<string, never>;
   'dash:changed': { ready: boolean };
   'audio:muted': { muted: boolean };
+  'appearance:changed': { appearance: Appearance };
   'timer:tick': { elapsedMs: number };
   'level:started': {
     levelId: string;

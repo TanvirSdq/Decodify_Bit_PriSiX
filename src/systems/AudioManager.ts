@@ -346,6 +346,11 @@ class AudioManager {
     if (this.playSample(AUDIO_KEYS.gameover, 0.8)) return;
     this.hurt();
   }
+
+  lightning(): void {
+    this.tone(240, 68, 0.24, 'sawtooth', 0.22, 0);
+    this.tone(940, 180, 0.14, 'triangle', 0.18, 0.1);
+  }
 }
 
 export const audio = new AudioManager();

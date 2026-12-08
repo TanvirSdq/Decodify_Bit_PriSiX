@@ -9,6 +9,8 @@ import { PLAYER_SPEC } from '@/content/player';
 import { save } from '@/systems/SaveManager';
 import { AUDIO_KEYS, audio } from '@/systems/AudioManager';
 import { Button } from '@/ui/Button';
+import { addAppearanceToggle } from '@/ui/AppearanceToggle';
+import { sharpenText } from '@/ui/sharpenText';
 
 export class BootScene extends Phaser.Scene {
   constructor() {
@@ -60,7 +62,7 @@ export class TitleScene extends Phaser.Scene {
 
   create(): void {
     audio.attachScene(this);
-    const theme = resolveTheme('cipher');
+    const theme = resolveTheme('cipher', save.appearance);
     createBackground(this, theme, GAME.WIDTH, 'cipher');
 
     const centerX = GAME.WIDTH / 2;
@@ -210,6 +212,9 @@ export class TitleScene extends Phaser.Scene {
         audio.toggleMute();
         syncSoundUi();
       });
+
+    addAppearanceToggle(this, centerX - 280, 88, () => this.scene.restart());
+    sharpenText(this);
 
     this.add
       .text(

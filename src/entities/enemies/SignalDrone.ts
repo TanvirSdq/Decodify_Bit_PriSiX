@@ -17,8 +17,8 @@ export class SignalDrone extends Enemy {
   private readonly rangePx: number;
   private dir = 1;
 
-  constructor(scene: GameScene, x: number, y: number, config: SignalDroneConfig = {}) {
-    super(scene, x, y, TEX.drone);
+  constructor(scene: GameScene, x: number, y: number, config: SignalDroneConfig = {}, id = '') {
+    super(scene, x, y, TEX.drone, 0, id);
     this.homeX = x;
     this.homeY = y;
     this.rangePx = Math.max(32, config.rangePx ?? 112);

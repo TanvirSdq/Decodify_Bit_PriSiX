@@ -3,6 +3,7 @@ import { DEPTH } from '@/config/game';
 import { TUNING } from '@/config/physics';
 import { bus } from '@/core/EventBus';
 import { audio } from '@/systems/AudioManager';
+import { save } from '@/systems/SaveManager';
 import { input } from '@/systems/InputManager';
 import { approach } from '@/utils/math';
 import type { PlayerSpec } from '@/content/player';
@@ -36,6 +37,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   private dashCooldownUntil = 0;
   private afterimageAccum = 0;
   private wasOnGround = false;
+  private hurtTintUntil = 0;
 
   constructor(scene: Phaser.Scene, x: number, y: number, spec: PlayerSpec) {
     super(scene, x, y, spec.texture, spec.anims.idle[0] ?? 0);
@@ -49,12 +51,17 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.body.setOffset(spec.body.offsetX, spec.body.offsetY);
     this.body.setCollideWorldBounds(false);
     this.play(PLAYER_ANIM.idle);
+    this.applySkinTint();
     bus.emit('dash:changed', { ready: true });
   }
 
   /** Facing direction: 1 = right, -1 = left. */
   get direction(): number {
     return this.facing;
+  }
+
+  get isDashReady(): boolean {
+    return this.dashReady;
   }
 
   isDashing(time: number): boolean {
@@ -88,7 +95,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   cancelDash(): void {
     if (this.dashUntil > 0) {
       this.dashUntil = 0;
-      this.clearTint();
+      this.applySkinTint();
     }
     if (this.body) {
       this.body.setAllowGravity(true);
@@ -222,6 +229,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
 
     this.cancelDash();
     this.invulnUntil = time + TUNING.invulnMs;
+    this.hurtTintUntil = time + 150;
     const away = this.x < fromX ? -1 : 1;
     this.body.setVelocity(away * TUNING.knockbackX, -TUNING.knockbackY);
     this.play(PLAYER_ANIM.hurt, true);
@@ -229,7 +237,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
 
     this.setTint(0xff8a8a);
     this.scene.time.delayedCall(150, () => {
-      if (this.active) this.clearTint();
+      if (this.active && !this.dead) this.applySkinTint();
     });
     return true;
   }
@@ -297,5 +305,15 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
         onComplete: () => puff.destroy(),
       });
     }
+  }
+
+  private applySkinTint(): void {
+    if (this.scene && this.scene.time.now < this.hurtTintUntil) {
+      this.setTint(0xff8a8a);
+      return;
+    }
+    const tint = save.skinTint();
+    if (tint === undefined) this.clearTint();
+    else this.setTint(tint);
   }
 }

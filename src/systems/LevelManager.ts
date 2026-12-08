@@ -6,6 +6,7 @@ import { levelHeight, levelWidth, kindForChar } from '@/data/legend';
 import { Spring } from '@/entities/Spring';
 import { Spikes } from '@/entities/Spikes';
 import { tileCenter } from '@/utils/math';
+import { gameState } from '@/systems/GameState';
 import type { GameScene } from '@/scenes/GameScene';
 import type { Goal } from '@/entities/Goal';
 import type { LevelDef, TileKind } from '@/types';
@@ -143,10 +144,14 @@ export class LevelManager {
 
   private spawnObjects(): void {
     this.totalShards = 0;
-    for (const spec of this.def.objects ?? []) {
+    for (const [index, spec] of (this.def.objects ?? []).entries()) {
       if (spec.type === 'collectible.datashard') this.totalShards += 1;
+      const id = `${this.def.id}:object:${typeof spec.id === 'string' ? spec.id : `${spec.type}:${index}`}`;
+      if (spec.type === 'coin' && gameState.hasCollectedCoin(id)) continue;
+      if (spec.type.startsWith('enemy.') && gameState.hasDefeatedEnemy(id)) continue;
       const world = {
         ...spec,
+        id,
         x: tileCenter(spec.x, this.tileSize),
         y: tileCenter(spec.y, this.tileSize),
       };

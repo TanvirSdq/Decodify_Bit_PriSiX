@@ -1,4 +1,10 @@
 import { SAVE_KEY } from '@/config/game';
+import { bus } from '@/core/EventBus';
+import { SKINS } from '@/data/skins';
+import type { Appearance, StageSettings } from '@/types';
+
+const LEGACY_SAVE_KEY = 'decodify.save.v1';
+const PREVIOUS_SAVE_KEY = 'decodify.save.v2';
 
 /** Minimal storage interface so the save system is testable in Node. */
 export interface StorageLike {
@@ -15,17 +21,31 @@ export interface BestEntry {
 }
 
 export interface SaveData {
-  version: 1;
+  version: 3;
   /** Level ids the player may enter. */
   unlocked: string[];
   /** Personal bests per level id. */
   best: Record<string, BestEntry>;
+  wallet: number;
+  ownedSkins: string[];
+  equippedSkin: string;
+  stageSettings: Record<string, StageSettings>;
+  appearance: Appearance;
 }
 
 const DEFAULT_UNLOCKED = ['1-1'];
 
 function defaultSave(): SaveData {
-  return { version: 1, unlocked: [...DEFAULT_UNLOCKED], best: {} };
+  return {
+    version: 3,
+    unlocked: [...DEFAULT_UNLOCKED],
+    best: {},
+    wallet: 0,
+    ownedSkins: ['classic'],
+    equippedSkin: 'classic',
+    stageSettings: {},
+    appearance: 'dark',
+  };
 }
 
 function detectStorage(): StorageLike | null {
@@ -39,8 +59,8 @@ function detectStorage(): StorageLike | null {
 }
 
 /**
- * Progress persistence. Keeps version 1 with optional `shards` and `bestTimeMs`
- * on BestEntry so existing v1 saves and unit tests stay 100% compatible.
+ * Progress persistence (v3 with v1/v2 migration): unlocks, bests (with optional
+ * shards & bestTimeMs), coin wallet, skins, per-stage challenge settings, and appearance.
  */
 export class SaveManager {
   private data: SaveData;
@@ -52,7 +72,10 @@ export class SaveManager {
   private load(): SaveData {
     if (!this.storage) return defaultSave();
     try {
-      const raw = this.storage.getItem(SAVE_KEY);
+      const raw =
+        this.storage.getItem(SAVE_KEY) ??
+        this.storage.getItem(PREVIOUS_SAVE_KEY) ??
+        this.storage.getItem(LEGACY_SAVE_KEY);
       if (!raw) return defaultSave();
       return this.migrate(JSON.parse(raw) as Partial<SaveData>);
     } catch {
@@ -60,15 +83,40 @@ export class SaveManager {
     }
   }
 
-  private migrate(raw: Partial<SaveData>): SaveData {
-    if (raw.version !== 1) return defaultSave();
+  private migrate(raw: Omit<Partial<SaveData>, 'version'> & { version?: number }): SaveData {
+    if (raw.version !== 1 && raw.version !== 2 && raw.version !== 3) return defaultSave();
+    const ownedSkins = Array.isArray(raw.ownedSkins)
+      ? [
+          ...new Set([
+            'classic',
+            ...raw.ownedSkins.filter((id) => SKINS.some((skin) => skin.id === id)),
+          ]),
+        ]
+      : ['classic'];
+    const stageSettings: Record<string, StageSettings> = {};
+    if (raw.stageSettings && typeof raw.stageSettings === 'object') {
+      for (const [levelId, value] of Object.entries(raw.stageSettings)) {
+        if (!value || !['easy', 'medium', 'hard'].includes(value.difficulty)) continue;
+        stageSettings[levelId] = {
+          difficulty: value.difficulty,
+          nightfall: value.nightfall === true && value.difficulty !== 'easy',
+        };
+      }
+    }
     return {
-      version: 1,
+      version: 3,
       unlocked:
         Array.isArray(raw.unlocked) && raw.unlocked.length > 0
           ? [...new Set([...DEFAULT_UNLOCKED, ...raw.unlocked])]
           : [...DEFAULT_UNLOCKED],
       best: raw.best && typeof raw.best === 'object' ? raw.best : {},
+      wallet: Number.isFinite(raw.wallet) ? Math.max(0, Math.floor(raw.wallet as number)) : 0,
+      ownedSkins,
+      equippedSkin: ownedSkins.includes(raw.equippedSkin ?? 'classic')
+        ? (raw.equippedSkin ?? 'classic')
+        : 'classic',
+      stageSettings,
+      appearance: raw.appearance === 'light' ? 'light' : 'dark',
     };
   }
 
@@ -83,10 +131,89 @@ export class SaveManager {
 
   get snapshot(): SaveData {
     return {
-      version: this.data.version,
+      version: 3,
       unlocked: [...this.data.unlocked],
       best: { ...this.data.best },
+      wallet: this.data.wallet,
+      ownedSkins: [...this.data.ownedSkins],
+      equippedSkin: this.data.equippedSkin,
+      stageSettings: Object.fromEntries(
+        Object.entries(this.data.stageSettings).map(([id, setting]) => [id, { ...setting }]),
+      ),
+      appearance: this.data.appearance,
     };
+  }
+
+  get wallet(): number {
+    return this.data.wallet;
+  }
+
+  get ownedSkins(): string[] {
+    return [...this.data.ownedSkins];
+  }
+
+  get equippedSkin(): string {
+    return this.data.equippedSkin;
+  }
+
+  get appearance(): Appearance {
+    return this.data.appearance;
+  }
+
+  setAppearance(appearance: Appearance): void {
+    this.data.appearance = appearance;
+    this.persist();
+    bus.emit('appearance:changed', { appearance });
+  }
+
+  toggleAppearance(): Appearance {
+    const appearance = this.data.appearance === 'dark' ? 'light' : 'dark';
+    this.setAppearance(appearance);
+    return appearance;
+  }
+
+  skinTint(skinId = this.data.equippedSkin): number | undefined {
+    return SKINS.find((skin) => skin.id === skinId)?.tint;
+  }
+
+  creditCoins(amount: number): void {
+    const value = Number.isFinite(amount) ? Math.max(0, Math.floor(amount)) : 0;
+    if (value === 0) return;
+    this.data.wallet += value;
+    this.persist();
+    bus.emit('wallet:changed', { wallet: this.data.wallet });
+  }
+
+  purchaseSkin(skinId: string): 'purchased' | 'owned' | 'insufficient' | 'unknown' {
+    const skin = SKINS.find((entry) => entry.id === skinId);
+    if (!skin) return 'unknown';
+    if (this.data.ownedSkins.includes(skinId)) return 'owned';
+    if (this.data.wallet < skin.cost) return 'insufficient';
+    this.data.wallet -= skin.cost;
+    this.data.ownedSkins.push(skinId);
+    this.data.equippedSkin = skinId;
+    this.persist();
+    bus.emit('wallet:changed', { wallet: this.data.wallet });
+    return 'purchased';
+  }
+
+  equipSkin(skinId: string): boolean {
+    if (!this.data.ownedSkins.includes(skinId)) return false;
+    this.data.equippedSkin = skinId;
+    this.persist();
+    return true;
+  }
+
+  stageSettingsFor(levelId: string): StageSettings {
+    return { ...(this.data.stageSettings[levelId] ?? { difficulty: 'medium', nightfall: false }) };
+  }
+
+  setStageSettings(levelId: string, settings: StageSettings): void {
+    this.data.stageSettings[levelId] = {
+      difficulty: settings.difficulty,
+      nightfall: settings.difficulty !== 'easy' && settings.nightfall,
+    };
+    this.persist();
   }
 
   isUnlocked(levelId: string): boolean {

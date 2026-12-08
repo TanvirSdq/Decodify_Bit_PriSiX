@@ -11,8 +11,8 @@ import type { GameScene } from '@/scenes/GameScene';
 export class Walker extends Enemy {
   private dir = -1;
 
-  constructor(scene: GameScene, x: number, y: number) {
-    super(scene, x, y, TEX.walker, 0);
+  constructor(scene: GameScene, x: number, y: number, id = '') {
+    super(scene, x, y, TEX.walker, 0, id);
     this.body.setSize(24, 26);
     this.body.setOffset(4, 6);
     this.speed = 62;
