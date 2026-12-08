@@ -47,6 +47,7 @@ class AudioManager {
   private muted = this.readMuted();
   private scene?: Phaser.Scene;
   private activeBgm?: Phaser.Sound.BaseSound;
+  private activeHtmlBgm?: HTMLAudioElement;
   private activeBgmKey?: string;
   private pendingBgm?: { key: string; volume: number; seek?: number };
   private unlockBound = false;
@@ -111,6 +112,9 @@ class AudioManager {
     if (this.scene?.sound) {
       this.scene.sound.mute = this.muted;
     }
+    if (this.activeHtmlBgm) {
+      this.activeHtmlBgm.muted = this.muted;
+    }
     if (!this.muted) {
       this.unlock();
       if (this.pendingBgm) {
@@ -138,31 +142,70 @@ class AudioManager {
       this.activeBgm.stop();
       this.activeBgm.destroy();
       this.activeBgm = undefined;
-      this.activeBgmKey = undefined;
     }
+    if (this.activeHtmlBgm) {
+      this.activeHtmlBgm.pause();
+      this.activeHtmlBgm.src = '';
+      this.activeHtmlBgm = undefined;
+    }
+    this.activeBgmKey = undefined;
   }
 
   private playBgm(key: string, volume: number, seek = 0): void {
     const scene = this.scene;
-    if (!scene?.sound || !scene.cache.audio.exists(key)) return;
-    if (this.activeBgmKey === key && (this.activeBgm?.isPlaying || this.pendingBgm?.key === key)) {
+    const isPlayingHtml = Boolean(this.activeHtmlBgm && !this.activeHtmlBgm.paused);
+    if (
+      this.activeBgmKey === key &&
+      (this.activeBgm?.isPlaying || isPlayingHtml || this.pendingBgm?.key === key)
+    ) {
       return;
     }
 
-    const webSound = scene.sound as WebAudioManagerLike;
-    if (webSound.locked || webSound.context?.state === 'suspended') {
-      this.unlock();
-      if (webSound.locked) {
-        this.pendingBgm = { key, volume, seek };
-        return;
+    if (scene?.sound && scene.cache.audio.exists(key)) {
+      const webSound = scene.sound as WebAudioManagerLike;
+      if (webSound.locked || webSound.context?.state === 'suspended') {
+        this.unlock();
+        if (webSound.locked) {
+          this.pendingBgm = { key, volume, seek };
+          return;
+        }
       }
+      this.stopBgm();
+      this.activeBgmKey = key;
+      this.activeBgm = scene.sound.add(key, { loop: true, volume });
+      scene.sound.mute = this.muted;
+      this.activeBgm.play(seek > 0 ? { seek } : undefined);
+      return;
     }
+
+    const url = AUDIO_URLS[key];
+    if (!url || typeof Audio === 'undefined') return;
 
     this.stopBgm();
     this.activeBgmKey = key;
-    this.activeBgm = scene.sound.add(key, { loop: true, volume });
-    scene.sound.mute = this.muted;
-    this.activeBgm.play(seek > 0 ? { seek } : undefined);
+    const el = new Audio(url);
+    el.loop = true;
+    el.volume = Math.min(1, Math.max(0, volume));
+    el.muted = this.muted;
+    if (seek > 0) {
+      el.addEventListener(
+        'loadedmetadata',
+        () => {
+          try {
+            el.currentTime = seek;
+          } catch {
+            // Ignore seek failure if stream isn't seekable yet.
+          }
+        },
+        { once: true },
+      );
+    }
+    this.activeHtmlBgm = el;
+    void el.play().catch(() => {
+      if (this.activeHtmlBgm === el) {
+        this.pendingBgm = { key, volume, seek };
+      }
+    });
   }
 
   private playSample(key: string, volume = 0.75): boolean {

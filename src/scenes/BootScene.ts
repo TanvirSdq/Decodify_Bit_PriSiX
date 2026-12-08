@@ -47,8 +47,7 @@ export class PreloadScene extends Phaser.Scene {
     this.load.on('loaderror', (file: { key?: string; src?: string }) => {
       console.warn('[Preload] Failed to load asset:', file?.key, file?.src);
     });
-    this.load.audio(AUDIO_KEYS.bgmTitle, 'audio/bgm-title.mp3');
-    this.load.audio(AUDIO_KEYS.bgmLevel, 'audio/bgm-level.mp3');
+    // Preload lightweight SFX (~444 KB); BGM streams progressively via AudioManager.
     this.load.audio(AUDIO_KEYS.dash, 'audio/sfx-dash.mp3');
     this.load.audio(AUDIO_KEYS.phase, 'audio/sfx-phase.mp3');
     this.load.audio(AUDIO_KEYS.jump, 'audio/sfx-jump.mp3');
